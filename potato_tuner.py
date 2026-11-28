@@ -262,8 +262,9 @@ class PotatoTunerApp(ctk.CTk):
         ctk.set_default_color_theme("blue")
 
         self.title(APP_TITLE)
-        self.geometry("760x640")
+        self.geometry("720x600")
         self.resizable(False, False)
+        self.configure(fg_color="#111113")
 
         self.gpus: List[Dict[str, str]] = []
         self.selected_vendor: str = "Unknown"
@@ -273,55 +274,80 @@ class PotatoTunerApp(ctk.CTk):
         self.refresh_gpu_info()
 
     def _build_ui(self) -> None:
-        pad = {"padx": 16, "pady": 8}
+        pad = {"padx": 20, "pady": 8}
 
-        header = ctk.CTkFrame(self)
-        header.pack(fill="x", **pad)
+        header = ctk.CTkFrame(self, fg_color="#f4f4f5", corner_radius=12)
+        header.pack(fill="x", padx=20, pady=(18, 8))
         ctk.CTkLabel(
             header,
-            text="Potato Driver Tuner (Профиль видеодрайвера для Fortnite)",
-            font=ctk.CTkFont(size=18, weight="bold"),
-        ).pack(anchor="w", padx=12, pady=(10, 2))
-        admin_text = "Права администратора: ДА" if is_admin() else "Права администратора: НЕТ (нужны для реестра AMD/Intel)"
-        admin_color = "#4ade80" if is_admin() else "#facc15"
-        ctk.CTkLabel(header, text=admin_text, text_color=admin_color).pack(anchor="w", padx=12, pady=(0, 8))
+            text="Potato Driver Tuner",
+            text_color="#09090b",
+            font=ctk.CTkFont(size=20, weight="bold"),
+        ).pack(anchor="w", padx=16, pady=(12, 2))
+        admin_text = "Администратор: ДА" if is_admin() else "Администратор: НЕТ (нужно для AMD/Intel)"
+        admin_color = "#15803d" if is_admin() else "#b45309"
+        ctk.CTkLabel(header, text=admin_text, text_color=admin_color, font=ctk.CTkFont(size=12)).pack(
+            anchor="w", padx=16, pady=(0, 12)
+        )
 
         # Блок GPU
-        gpu_frame = ctk.CTkFrame(self)
+        gpu_frame = ctk.CTkFrame(self, fg_color="#18181b", border_width=1, border_color="#27272a", corner_radius=12)
         gpu_frame.pack(fill="x", **pad)
         top_row = ctk.CTkFrame(gpu_frame, fg_color="transparent")
-        top_row.pack(fill="x", padx=12, pady=(8, 4))
-        ctk.CTkLabel(top_row, text="Обнаруженные видеокарты:", font=ctk.CTkFont(weight="bold")).pack(side="left")
-        ctk.CTkButton(top_row, text="Обновить", width=100, command=self.refresh_gpu_info).pack(side="right")
+        top_row.pack(fill="x", padx=14, pady=(10, 4))
+        ctk.CTkLabel(top_row, text="Видеокарта", text_color="#e4e4e7", font=ctk.CTkFont(weight="bold")).pack(
+            side="left"
+        )
+        ctk.CTkButton(
+            top_row,
+            text="Обновить",
+            width=90,
+            height=28,
+            fg_color="#27272a",
+            hover_color="#3f3f46",
+            text_color="#f4f4f5",
+            command=self.refresh_gpu_info,
+        ).pack(side="right")
 
-        self.gpu_status_label = ctk.CTkLabel(gpu_frame, text="Определение...", justify="left", anchor="w")
-        self.gpu_status_label.pack(fill="x", padx=12, pady=(0, 8))
+        self.gpu_status_label = ctk.CTkLabel(
+            gpu_frame, text="Определение...", text_color="#a1a1aa", justify="left", anchor="w"
+        )
+        self.gpu_status_label.pack(fill="x", padx=14, pady=(0, 12))
 
         # Ползунок Potato Level
-        slider_frame = ctk.CTkFrame(self)
+        slider_frame = ctk.CTkFrame(self, fg_color="#18181b", border_width=1, border_color="#27272a", corner_radius=12)
         slider_frame.pack(fill="x", **pad)
         self.level_title = ctk.CTkLabel(
             slider_frame,
             text="Potato Level: 3 / 5 (Сильное упрощение текстур)",
+            text_color="#ffffff",
             font=ctk.CTkFont(size=14, weight="bold"),
         )
-        self.level_title.pack(anchor="w", padx=12, pady=(10, 4))
+        self.level_title.pack(anchor="w", padx=16, pady=(12, 8))
 
         self.slider = ctk.CTkSlider(
             slider_frame,
             from_=1,
             to=5,
             number_of_steps=4,
+            height=18,
+            button_length=22,
+            button_corner_radius=11,
+            fg_color="#27272a",
+            progress_color="#e4e4e7",
+            button_color="#ffffff",
+            button_hover_color="#d4d4d8",
             variable=self.potato_level,
             command=self._on_slider_change,
         )
-        self.slider.pack(fill="x", padx=12, pady=(0, 6))
+        self.slider.pack(fill="x", padx=16, pady=(0, 8))
         self.level_desc = ctk.CTkLabel(
             slider_frame,
-            text="1 = лёгкое упрощение | 3 = высокий LOD Bias | 5 = максимальное размытие текстур",
-            text_color="#94a3b8",
+            text="1 = лёгкое упрощение  •  3 = высокий LOD Bias  •  5 = максимум",
+            text_color="#71717a",
+            font=ctk.CTkFont(size=12),
         )
-        self.level_desc.pack(anchor="w", padx=12, pady=(0, 10))
+        self.level_desc.pack(anchor="w", padx=16, pady=(0, 12))
 
         # Кнопки действий
         btn_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -329,23 +355,27 @@ class PotatoTunerApp(ctk.CTk):
 
         self.apply_btn = ctk.CTkButton(
             btn_frame,
-            text="Применить Potato-профиль (с бэкапом)",
+            text="Применить Potato-профиль",
             height=42,
+            fg_color="#f4f4f5",
+            hover_color="#d4d4d8",
+            text_color="#09090b",
             font=ctk.CTkFont(size=14, weight="bold"),
             command=self.apply_potato_profile,
         )
-        self.apply_btn.pack(side="left", expand=True, fill="x", padx=(0, 8))
+        self.apply_btn.pack(side="left", expand=True, fill="x", padx=(0, 6))
 
         self.restore_btn = ctk.CTkButton(
             btn_frame,
             text="Откатить всё назад",
             height=42,
-            fg_color="#b91c1c",
-            hover_color="#991b1b",
+            fg_color="#27272a",
+            hover_color="#3f3f46",
+            text_color="#f4f4f5",
             font=ctk.CTkFont(size=14, weight="bold"),
             command=self.restore_backup,
         )
-        self.restore_btn.pack(side="right", expand=True, fill="x", padx=(8, 0))
+        self.restore_btn.pack(side="right", expand=True, fill="x", padx=(6, 0))
 
         # Лог
         log_frame = ctk.CTkFrame(self)
