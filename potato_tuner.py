@@ -1,12 +1,15 @@
 import ctypes
 import datetime
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 import winreg
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -132,6 +135,75 @@ def find_nvidia_inspector() -> Optional[Path]:
             return path
     which_path = shutil.which("nvidiaProfileInspector.exe")
     return Path(which_path) if which_path else None
+
+
+def ensure_nvidia_inspector(log_cb=None) -> Optional[Path]:
+    """Автоматически скачивает nvidiaProfileInspector.exe с GitHub, если его нет."""
+    existing = find_nvidia_inspector()
+    if existing:
+        return existing
+    tools_dir = BASE_DIR / "tools"
+    tools_dir.mkdir(parents=True, exist_ok=True)
+    target_exe = tools_dir / "nvidiaProfileInspector.exe"
+    try:
+        if log_cb:
+            log_cb("Скачивание nvidiaProfileInspector.exe с GitHub...")
+        req = urllib.request.Request(
+            "https://api.github.com/repos/Orbmu2k/nvidiaProfileInspector/releases/latest",
+            headers={"User-Agent": "PotatoDriverTuner"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            release_data = json.loads(resp.read().decode("utf-8"))
+        zip_url = None
+        for asset in release_data.get("assets", []):
+            if asset.get("name", "").lower().endswith(".zip"):
+                zip_url = asset.get("browser_download_url")
+                break
+        if not zip_url:
+            return None
+        with urllib.request.urlopen(urllib.request.Request(zip_url, headers={"User-Agent": "PotatoDriverTuner"}), timeout=30) as zresp:
+            zbytes = zresp.read()
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            for member in zf.namelist():
+                if member.lower().endswith("nvidiaprofileinspector.exe"):
+                    target_exe.write_bytes(zf.read(member))
+                    if log_cb:
+                        log_cb(f"nvidiaProfileInspector.exe загружен в {target_exe}")
+                    return target_exe
+    except Exception as exc:
+        if log_cb:
+            log_cb(f"Не удалось авто-скачать nvidiaProfileInspector.exe: {exc}")
+    return None
+
+
+def build_nvidia_reset_nip(output_path: Path) -> Path:
+    """Генерирует .nip профиль для сброса настроек Fortnite к заводским значениям."""
+    PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+    root = ET.Element("ArrayOfProfile")
+    profile = ET.SubElement(root, "Profile")
+    ET.SubElement(profile, "ProfileName").text = "Fortnite"
+    execs = ET.SubElement(profile, "Executeables")
+    ET.SubElement(execs, "string").text = TARGET_EXE.lower()
+    settings = ET.SubElement(profile, "Settings")
+
+    defaults = {
+        "0x00000078": (0, "Texture filtering - LOD Bias (DX)"),
+        "0x00000004": (0x00000000, "Texture filtering - Quality (Quality)"),
+        "0x101E61A9": (0x00000000, "Anisotropic filtering mode (Application-controlled)"),
+        "0x101E61A8": (0x00000000, "Anisotropic filtering setting (Application-controlled)"),
+        "0x1057EB71": (0x00000000, "Power management mode (Optimal power)"),
+    }
+    for setting_id, (val, name) in defaults.items():
+        ps = ET.SubElement(settings, "ProfileSetting")
+        ET.SubElement(ps, "SettingNameInfo").text = name
+        ET.SubElement(ps, "SettingID").text = str(int(setting_id, 16))
+        ET.SubElement(ps, "SettingValue").text = str(val)
+        ET.SubElement(ps, "ValueType").text = "Dword"
+
+    tree = ET.ElementTree(root)
+    ET.indent(tree, space="  ")
+    tree.write(output_path, encoding="utf-8", xml_declaration=True)
+    return output_path
 
 
 def lod_level_to_nvidia_params(level: int) -> Dict[str, Tuple[int, str]]:
@@ -333,23 +405,23 @@ class PotatoTunerApp(ctk.CTk):
             self._create_backup_manifest({"vendor": "NVIDIA", "timestamp": ts, "nip_path": str(nip_path)})
             self.log(f"Сформирован профиль NVIDIA: {nip_path}")
 
-            inspector = find_nvidia_inspector()
+            inspector = ensure_nvidia_inspector(log_cb=self.log)
             if inspector:
                 res = run_hidden([str(inspector), "-silentImport", str(nip_path)])
                 if res.returncode == 0:
-                    self.log("Профиль успешно применён через nvidiaProfileInspector.exe (-silentImport).")
+                    self.log("Профиль успешно применён автоматически через nvidiaProfileInspector.exe.")
                     messagebox.showinfo("Готово", "Профиль NVIDIA успешно применён!")
                 else:
                     self.log(f"Ошибка nvidiaProfileInspector: {res.stderr or res.stdout}")
             else:
                 self.log(
-                    "nvidiaProfileInspector.exe не найден рядом с программой. "
-                    f"Положите его в {BASE_DIR} или импортируйте вручную файл:\n{nip_path}"
+                    "Не удалось скачать nvidiaProfileInspector.exe автоматически. "
+                    f"Вы можете импортировать вручную файл:\n{nip_path}"
                 )
                 messagebox.showinfo(
                     "Профиль создан",
                     f"Файл профиля создан:\n{nip_path}\n\n"
-                    "Для автоприменения положите nvidiaProfileInspector.exe рядом с программой.",
+                    "Проверьте подключение к интернету для авто-скачивания nvidiaProfileInspector.exe.",
                 )
 
         elif self.selected_vendor == "AMD":
@@ -435,7 +507,17 @@ class PotatoTunerApp(ctk.CTk):
                     break
 
         if vendor == "NVIDIA":
-            self.log("Для полного сброса профиля NVIDIA удалите профиль Fortnite в NVIDIA Profile Inspector (кнопка Reset to defaults).")
+            reset_nip = PROFILES_DIR / "fortnite_reset_defaults.nip"
+            build_nvidia_reset_nip(reset_nip)
+            inspector = ensure_nvidia_inspector(log_cb=self.log)
+            if inspector:
+                res = run_hidden([str(inspector), "-silentImport", str(reset_nip)])
+                if res.returncode == 0:
+                    self.log("Профиль NVIDIA автоматически сброшен к заводским настройкам.")
+                else:
+                    self.log(f"Ошибка сброса NVIDIA: {res.stderr or res.stdout}")
+            else:
+                self.log("Не удалось найти/скачать nvidiaProfileInspector.exe для автосброса.")
 
         messagebox.showinfo("Откат завершён", "Состояние восстановлено из бэкапа.")
 
