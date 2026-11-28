@@ -213,10 +213,10 @@ def lod_level_to_nvidia_params(level: int) -> Dict[str, Tuple[int, str]]:
     """
     lod_steps = {
         1: 8,    # +1.0 LOD Bias
-        2: 16,   # +2.0 LOD Bias
-        3: 24,   # +3.0 LOD Bias
-        4: 48,   # +6.0 LOD Bias
-        5: 96,   # +12.0 LOD Bias (максимальное размытие текстур)
+        2: 12,   # +1.5 LOD Bias
+        3: 16,   # +2.0 LOD Bias
+        4: 24,   # +3.0 LOD Bias (стандарт Potato Graphics)
+        5: 24,   # +3.0 LOD Bias + Transparency Supersampling
     }
     lod_val = lod_steps.get(level, 24)
     params = {
