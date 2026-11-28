@@ -219,13 +219,17 @@ def lod_level_to_nvidia_params(level: int) -> Dict[str, Tuple[int, str]]:
         5: 96,   # +12.0 LOD Bias (максимальное размытие текстур)
     }
     lod_val = lod_steps.get(level, 24)
-    return {
+    params = {
+        "0x00000079": (0x00000000, "Texture filtering - Driver Controlled LOD Bias (Off)"),
         "0x00000078": (lod_val, "Texture filtering - LOD Bias (DX)"),
         "0x00000004": (0x00000010, "Texture filtering - Quality (High Performance)"),
         "0x101E61A9": (0x00000001, "Anisotropic filtering mode (User-defined / Off)"),
         "0x101E61A8": (0x00000001, "Anisotropic filtering setting (Off)"),
         "0x1057EB71": (0x00000001, "Power management mode (Prefer maximum performance)"),
     }
+    if level >= 3:
+        params["0x1057EB70"] = (0x00000008, "Antialiasing - Transparency Supersampling (AA_MODE_REPLAY_MODE_ALL)")
+    return params
 
 
 def build_nvidia_nip(level: int, output_path: Path) -> Path:
